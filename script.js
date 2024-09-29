@@ -1,6 +1,6 @@
 // Initialize scene, camera, and renderer
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 1000);
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 1000);
 const renderer = new THREE.WebGLRenderer({
     antialias: true
 });
@@ -33,13 +33,15 @@ scene.add(ambientLight);
 
 // Create a box with book-like dimensions: 989px wide, 1335px high, 200px thick
 // const bookGeometry = new THREE.BoxGeometry(989 / 1000, 1335 / 1000, 200 / 1000); // Scaling down to more manageable units
-const bookGeometry = new THREE.BoxGeometry(832 / 1000, 1248 / 1000, 200 / 1000); // Scaling down to more manageable units
+const bookGeometry = new THREE.BoxGeometry(832 / 1000, 1248 / 1000, 300 / 1000); // Scaling down to more manageable units
 let materials = [
     new THREE.MeshStandardMaterial({
         color: 0x333333
     }), // Right side (white)
     new THREE.MeshStandardMaterial({
-        color: 0xffffff
+        color: 0xffffff,
+        // alphaTest: 0.5,
+        // transparent: false
     }), // Left side (white)
     new THREE.MeshStandardMaterial({
         color: 0x333333
@@ -56,8 +58,10 @@ let materials = [
 ];
 
 // Load the default textures for the front and side
-const frontTexture = new THREE.TextureLoader().load('front.png');
+const frontTexture = new THREE.TextureLoader().load(frontTexturePath);
 const sideTexture = new THREE.TextureLoader().load('side.png');
+// sideTexture.magFilter = THREE.NearestFilter;
+sideTexture.anisotropy = renderer.getMaxAnisotropy();
 
 // Apply the textures to the corresponding materials
 materials[4].map = frontTexture; // Apply front.png to the front side
@@ -74,10 +78,15 @@ cube.position.y = bookGeometry.parameters.height / 2; // Set Y position to half 
 scene.add(cube);
 
 // Set initial camera position
+// const initialCameraPosition = {
+//     x: -2.4638329828245062,
+//     y: 0.684458004445611,
+//     z: 2.6950154817128253
+// };
 const initialCameraPosition = {
-    x: -2.4638329828245062,
-    y: 0.684458004445611,
-    z: 2.6950154817128253
+    x: -1.308365296574191,
+    y: 0.7415384721321306,
+    z: 2.6652141062688894
 };
 camera.position.set(initialCameraPosition.x, initialCameraPosition.y, initialCameraPosition.z);
 camera.lookAt(0, 0, 0); // Ensure the camera is looking at the center of the scene (the cube)
@@ -164,16 +173,21 @@ document.getElementById('sideTexture').addEventListener('change', function (even
 // Function to reset camera position to default
 document.getElementById('resetCamera').addEventListener('click', function () {
     camera.position.set(initialCameraPosition.x, initialCameraPosition.y, initialCameraPosition.z);
-    camera.fov = 30;
+    camera.fov = 40;
     camera.lookAt(0, 0, 0); // Ensure the camera is looking at the book
     camera.updateProjectionMatrix();
     controls.update(); // Update controls to reflect new camera position
-    document.getElementById('fovSlider').value = 30; // Reset FOV slider
+    document.getElementById('fovSlider').value = 40; // Reset FOV slider
 });
 
 // Function to change the scene background color dynamically
 document.getElementById('backgroundColor').addEventListener('input', function (event) {
     scene.background = new THREE.Color(event.target.value);
+});
+
+// Function to change the left side color dynamically
+document.getElementById('leftSideColor').addEventListener('input', function (event) {
+    cube.material[1].color.set(event.target.value);
 });
 
 // Function to toggle ambient light on/off
@@ -473,3 +487,10 @@ function updateSceneWithSettings(settings) {
 window.onload = loadSettings;
 
 document.getElementById('saveSettings').addEventListener('click', saveSettings);
+
+//reset local storage on button press
+resetStorageButton = document.getElementById('resetStorage');
+resetStorageButton.addEventListener('click', function () {
+    localStorage.removeItem('playlist_bundle_mockup_Settings');
+    alert('Local storage cleared!');
+});

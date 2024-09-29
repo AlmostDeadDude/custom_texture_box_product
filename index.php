@@ -1,3 +1,9 @@
+<?php
+//sometimes this page is opened with the GET parameter "front"
+//if so - use it in our JS as front texture path
+$frontTexture = isset($_GET['front']) ? $_GET['front'] : 'front.png';
+?>
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -160,7 +166,28 @@
         #saveSettings:hover {
             background-color: #ffbf00;
         }
+
+        #resetStorage {
+            background-color: #aec1ff;
+            position: absolute;
+            top: 160px;
+            right: 20px;
+            font-size: 24px;
+            padding: 10px;
+            border-radius: 50%;
+            border: none;
+            color: #ecf0f1;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+
+        #resetStorage:hover {
+            background-color: #aff1ff;
+        }
     </style>
+    <script>
+        let frontTexturePath = '<?php echo $frontTexture; ?>';
+    </script>
 </head>
 
 <body>
@@ -176,6 +203,8 @@
             <h2>General Settings</h2>
             <label for="backgroundColor">Background Color:</label>
             <input type="color" id="backgroundColor" value="#ffffff"><span class="hex">#ffffff</span><br><br>
+            <label for="leftSideColor">Left Side Color:</label>
+            <input type="color" id="leftSideColor" value="#ffffff"><span class="hex">#ffffff</span><br><br>
             <input type="checkbox" id="materialCheckbox">
             <label for="materialCheckbox">Use Basic Material (ignores light)</label>
         </div><br>
@@ -213,13 +242,14 @@
         <div class="section">
             <h2>Camera Settings</h2>
             <label for="fovSlider">Field of View:</label>
-            <input type="range" id="fovSlider" min="20" max="90" value="30">
+            <input type="range" id="fovSlider" min="20" max="90" value="40">
             <button id="resetCamera">Reset Camera</button>
         </div>
     </div>
     <div id="scene"></div>
     <button id="saveSettings">💾</button>
     <button id="screenshotButton">📸</button>
+    <button id="resetStorage">🔃</button>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="OrbitControls.js"></script>
     <script src="script.js"></script>
