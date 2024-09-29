@@ -394,7 +394,13 @@ function captureScreenshot(width = 3840, height = 2160) {
     // Create a link element and trigger the download
     const downloadLink = document.createElement('a');
     downloadLink.href = screenshotDataURL;
-    downloadLink.download = 'screenshot.png';
+    //example is ../vaults_playlists_DB/img/../img/vaults_golden_rnb_grooves.jpg
+    if (frontTexturePath !== '') {
+        let frontTextureFile = frontTexturePath.split('/').pop().split('.')[0].split('_').slice(1).join('_');
+        downloadLink.download = `${frontTextureFile}.png`;
+    } else {
+        downloadLink.download = 'screenshot.png';
+    }
     downloadLink.click();
 
     // Clean up the screenshot renderer
