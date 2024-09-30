@@ -242,7 +242,7 @@ $frontTexture = isset($_GET['front']) ? $_GET['front'] : 'front.png';
         <div class="section">
             <h2>Camera Settings</h2>
             <label for="fovSlider">Field of View:</label>
-            <input type="range" id="fovSlider" min="20" max="90" value="40">
+            <input type="range" id="fovSlider" min="20" max="90" value="29">
             <button id="resetCamera">Reset Camera</button>
         </div>
     </div>

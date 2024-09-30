@@ -1,6 +1,6 @@
 // Initialize scene, camera, and renderer
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 1000);
+const camera = new THREE.PerspectiveCamera(29, window.innerWidth / window.innerHeight, 0.1, 1000);
 const renderer = new THREE.WebGLRenderer({
     antialias: true
 });
@@ -12,7 +12,8 @@ scene.background = new THREE.Color(0xffffff);
 
 // Add OrbitControls for scene interaction
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 0.6675, 0)
+// controls.target.set(0, 0.6675, 0)
+controls.target.set(0, 0.62, 0)
 controls.maxPolarAngle = Math.PI / 2 + Math.PI * 0.03
 controls.maxDistance = 5
 controls.update();
@@ -79,14 +80,14 @@ scene.add(cube);
 
 // Set initial camera position
 // const initialCameraPosition = {
-//     x: -2.4638329828245062,
-//     y: 0.684458004445611,
-//     z: 2.6950154817128253
+//     x: -1.308365296574191,
+//     y: 0.7415384721321306,
+//     z: 2.6652141062688894
 // };
 const initialCameraPosition = {
-    x: -1.308365296574191,
-    y: 0.7415384721321306,
-    z: 2.6652141062688894
+    x: -1.3636062460011695,
+    y: 0.6915297715892699,
+    z: 2.814147832283145
 };
 camera.position.set(initialCameraPosition.x, initialCameraPosition.y, initialCameraPosition.z);
 camera.lookAt(0, 0, 0); // Ensure the camera is looking at the center of the scene (the cube)
@@ -173,11 +174,11 @@ document.getElementById('sideTexture').addEventListener('change', function (even
 // Function to reset camera position to default
 document.getElementById('resetCamera').addEventListener('click', function () {
     camera.position.set(initialCameraPosition.x, initialCameraPosition.y, initialCameraPosition.z);
-    camera.fov = 40;
+    camera.fov = 29;
     camera.lookAt(0, 0, 0); // Ensure the camera is looking at the book
     camera.updateProjectionMatrix();
     controls.update(); // Update controls to reflect new camera position
-    document.getElementById('fovSlider').value = 40; // Reset FOV slider
+    document.getElementById('fovSlider').value = 29; // Reset FOV slider
 });
 
 // Function to change the scene background color dynamically
@@ -372,16 +373,25 @@ document.querySelectorAll('.section input[type="color"]').forEach(input => {
 
 
 // Function to capture a high-quality screenshot
-function captureScreenshot(width = 3840, height = 2160) {
-    // Create a new renderer for capturing the screenshot
-    const screenshotRenderer = new THREE.WebGLRenderer({
-        antialias: true
-    });
-    screenshotRenderer.setSize(width, height);
-    screenshotRenderer.setPixelRatio(1); // Ensure the resolution matches the specified size
+// function captureScreenshot(width = 3840, height = 2160) {
+function captureScreenshot(width = 2000, height = 2000) {
+    // Use the existing renderer and camera
+    const screenshotRenderer = renderer;
+    const screenshotCamera = camera;
 
-    // Create a new camera with the same settings as your current camera
-    const screenshotCamera = camera.clone();
+    // Save the original size and pixel ratio of the renderer
+    const originalSize = new THREE.Vector2();
+    screenshotRenderer.getSize(originalSize);
+    const originalPixelRatio = screenshotRenderer.getPixelRatio();
+
+    // Save the original aspect ratio of the camera
+    const originalAspect = screenshotCamera.aspect;
+
+    // Set the size of the renderer to match the desired screenshot dimensions
+    screenshotRenderer.setSize(width, height);
+    screenshotRenderer.setPixelRatio(1); // Use a pixel ratio of 1 for the screenshot
+
+    // Update the camera aspect ratio and projection matrix
     screenshotCamera.aspect = width / height;
     screenshotCamera.updateProjectionMatrix();
 
@@ -403,12 +413,15 @@ function captureScreenshot(width = 3840, height = 2160) {
     }
     downloadLink.click();
 
-    // Clean up the screenshot renderer
-    screenshotRenderer.dispose();
+    // Restore the original size, pixel ratio, and aspect ratio of the renderer and camera
+    screenshotRenderer.setSize(originalSize.x, originalSize.y);
+    screenshotRenderer.setPixelRatio(originalPixelRatio);
+    screenshotCamera.aspect = originalAspect;
+    screenshotCamera.updateProjectionMatrix();
 }
 
 const screenshotButton = document.getElementById('screenshotButton');
-screenshotButton.addEventListener('click', () => captureScreenshot(3840, 2160));
+screenshotButton.addEventListener('click', () => captureScreenshot(2000, 2000));
 
 
 // Function to save current settings to local storage
