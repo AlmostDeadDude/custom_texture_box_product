@@ -1,0 +1,29 @@
+{
+    "frontTexture": "",
+    "sideTexture": "",
+    "backgroundColor": "#ffffff",
+    "useBasicMaterial": false,
+    "ambientLightEnabled": true,
+    "ambientLightColor": "#ffffff",
+    "ambientLightIntensity": 0.5,
+    "hemisphereLightEnabled": true,
+    "hemisphereLightIntensity": 0.4,
+    "directionalLightColor": "#ffffff",
+    "directionalLightIntensity": 1,
+    "directionalLightX": 1,
+    "directionalLightY": 1,
+    "directionalLightZ": 1,
+    "directionalLightRadius": 10,
+    "groundShadowOpacity": 0.1,
+    "fov": 29,
+    "cameraPosition": {
+        "x": -1.6368882290533964,
+        "y": 0.8469265259564323,
+        "z": 2.6556665602710323
+    },
+    "defaultFrontTexture": "frontTex.png",
+    "defaultSideTexture": "sideTex.png",
+    "defaultBackTexture": "backTex.png",
+    "defaultRightTexture": "sideTex2.png",
+    "defaultTopTexture": "topTex.png"
+}

@@ -6,6 +6,73 @@ const renderer = new THREE.WebGLRenderer({
 });
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
+renderer.outputEncoding = THREE.sRGBEncoding;
+
+const SETTINGS_KEY = 'playlist_bundle_mockup_Settings';
+const DEFAULTS_URL = 'playlist_bundle_mockup_Settings.json';
+const TEXTURE_REQUIREMENTS = {
+    front: {
+        width: 832,
+        height: 1248,
+        aspect: 832 / 1248
+    },
+    side: {
+        width: 300,
+        height: 1248,
+        aspect: 300 / 1248
+    },
+    back: {
+        width: 832,
+        height: 1248,
+        aspect: 832 / 1248
+    },
+    right: {
+        width: 300,
+        height: 1248,
+        aspect: 300 / 1248
+    },
+    top: {
+        width: 300,
+        height: 832,
+        aspect: 300 / 832
+    }
+};
+const TEXTURE_TOLERANCE = 0.03; // 3% aspect ratio tolerance
+const BASELINE_SETTINGS = {
+    backgroundColor: '#ffffff',
+    useBasicMaterial: false,
+    ambientLightEnabled: true,
+    ambientLightColor: '#ffffff',
+    ambientLightIntensity: 0.5,
+    hemisphereLightEnabled: true,
+    hemisphereLightIntensity: 0.4,
+    directionalLightColor: '#ffffff',
+    directionalLightIntensity: 1,
+    directionalLightX: 1,
+    directionalLightY: 1,
+    directionalLightZ: 1,
+    directionalLightRadius: 10,
+    groundShadowOpacity: 0.1,
+    fov: 29,
+    cameraPosition: {
+        x: -1.6368882290533964,
+        y: 0.8469265259564323,
+        z: 2.6556665602710323
+    }
+};
+
+let defaultSettings = {
+    ...BASELINE_SETTINGS
+};
+let activeSettings = {
+    ...BASELINE_SETTINGS
+};
+let frontTextureName = 'frontTex';
+let currentFrontTexturePath = 'frontTex.png';
+let currentSideTexturePath = 'sideTex.png';
+let currentBackTexturePath = 'backTex.png';
+let currentRightTexturePath = 'sideTex2.png';
+let currentTopTexturePath = 'topTex.png';
 
 // Set the default background color to white
 scene.background = new THREE.Color(0xffffff);
@@ -37,36 +104,52 @@ scene.add(ambientLight);
 const bookGeometry = new THREE.BoxGeometry(832 / 1000, 1248 / 1000, 300 / 1000); // Scaling down to more manageable units
 let materials = [
     new THREE.MeshStandardMaterial({
-        color: 0x333333
-    }), // Right side (white)
+        color: 0xffffff
+    }), // Right side
     new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        // alphaTest: 0.5,
-        // transparent: false
-    }), // Left side (white)
+        color: 0xffffff
+    }), // Left side
     new THREE.MeshStandardMaterial({
-        color: 0x333333
-    }), // Top side (white)
+        color: 0xffffff
+    }), // Top side
     new THREE.MeshStandardMaterial({
         color: 0x333333
     }), // Bottom side (white)
     new THREE.MeshStandardMaterial({
         color: 0xffffff
-    }), // Front side (white)
+    }), // Front side
     new THREE.MeshStandardMaterial({
-        color: 0x333333
-    }) // Back side (white)
+        color: 0xffffff
+    }) // Back side
 ];
 
+const textureLoader = new THREE.TextureLoader();
 // Load the default textures for the front and side
-const frontTexture = new THREE.TextureLoader().load(frontTexturePath);
-const sideTexture = new THREE.TextureLoader().load('side.png');
+const frontTexture = textureLoader.load(currentFrontTexturePath, () => {
+    frontTextureName = currentFrontTexturePath.split('/').pop().split('.')[0];
+});
+frontTexture.encoding = THREE.sRGBEncoding;
+const sideTexture = textureLoader.load(currentSideTexturePath);
+sideTexture.encoding = THREE.sRGBEncoding;
+const backTextureDefault = textureLoader.load(currentBackTexturePath);
+backTextureDefault.encoding = THREE.sRGBEncoding;
+const rightTextureDefault = textureLoader.load(currentRightTexturePath);
+rightTextureDefault.encoding = THREE.sRGBEncoding;
+const topTextureDefault = textureLoader.load(currentTopTexturePath);
+topTextureDefault.encoding = THREE.sRGBEncoding;
+// placeholders for optional extra faces
+let backTexture = backTextureDefault;
+let rightTexture = rightTextureDefault;
+let topTexture = topTextureDefault;
 // sideTexture.magFilter = THREE.NearestFilter;
 sideTexture.anisotropy = renderer.getMaxAnisotropy();
 
 // Apply the textures to the corresponding materials
-materials[4].map = frontTexture; // Apply front.png to the front side
-materials[1].map = sideTexture; // Apply side.png to the left side
+materials[4].map = frontTexture; // Apply frontTex.png to the front side
+materials[1].map = sideTexture; // Apply sideTex.png to the left side
+materials[5].map = backTexture; // back
+materials[0].map = rightTexture; // right
+materials[2].map = topTexture; // top
 
 // Ensure the materials update
 materials[4].needsUpdate = true;
@@ -79,15 +162,8 @@ cube.position.y = bookGeometry.parameters.height / 2; // Set Y position to half 
 scene.add(cube);
 
 // Set initial camera position
-// const initialCameraPosition = {
-//     x: -1.308365296574191,
-//     y: 0.7415384721321306,
-//     z: 2.6652141062688894
-// };
 const initialCameraPosition = {
-    x: -1.3636062460011695,
-    y: 0.6915297715892699,
-    z: 2.814147832283145
+    ...BASELINE_SETTINGS.cameraPosition
 };
 camera.position.set(initialCameraPosition.x, initialCameraPosition.y, initialCameraPosition.z);
 camera.lookAt(0, 0, 0); // Ensure the camera is looking at the center of the scene (the cube)
@@ -108,21 +184,21 @@ scene.add(ground);
 
 // Configure the renderer for better shadows
 renderer.shadowMap.enabled = true;
-// renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.shadowMap.type = THREE.VSMShadowMap;
+renderer.shadowMap.type = THREE.VSMShadowMap; // smooth, feathered shadows
 
 // Configure the directional light for better shadows
 light.castShadow = true;
-light.shadow.mapSize.width = 512;
-light.shadow.mapSize.height = 512;
+light.shadow.mapSize.width = 1024;
+light.shadow.mapSize.height = 1024;
 light.shadow.camera.near = 0.5;
 light.shadow.camera.far = 500;
 light.shadow.camera.left = -10
 light.shadow.camera.right = 10
 light.shadow.camera.top = 10
 light.shadow.camera.bottom = -10
-light.shadow.radius = 10
-light.shadow.blurSamples = 25
+light.shadow.radius = 14;
+light.shadow.blurSamples = 16;
+light.shadow.normalBias = 0.01;
 
 // Ensure the object and ground receive and cast shadows
 cube.castShadow = true;
@@ -149,49 +225,145 @@ function animate() {
 }
 animate();
 
-// Function to apply texture to a specified side of the book
-function applyTexture(file, side) {
+// Function to apply texture to a specified side of the book with validation
+function setTextureMessage(side, messages) {
+    const element = document.getElementById(`${side}TextureMessage`);
+    if (!element) return;
+
+    if (messages && messages.length > 0) {
+        element.innerHTML = messages.map(msg => `<i class="fa-solid fa-triangle-exclamation" style="margin-right:6px;"></i>${msg}`).join('\n');
+        element.classList.add('warning');
+    } else {
+        element.innerHTML = '';
+        element.classList.remove('warning');
+    }
+}
+
+function applyTextureFromData(dataUrl, side, materialIndex, fileName) {
+    const texture = textureLoader.load(dataUrl);
+    texture.encoding = THREE.sRGBEncoding;
+    if (side === 'side' || side === 'right') {
+        texture.anisotropy = renderer.getMaxAnisotropy();
+    }
+    cube.material[materialIndex].map = texture;
+    cube.material[materialIndex].needsUpdate = true;
+    if (side === 'front') {
+        frontTextureName = fileName ? fileName.split('.').slice(0, -1).join('.') : 'front';
+    }
+    if (side === 'back') backTexture = texture;
+    if (side === 'right') rightTexture = texture;
+    if (side === 'top') topTexture = texture;
+}
+
+function validateAndApplyTexture(file, side, materialIndex) {
+    if (!file) return;
     const reader = new FileReader();
     reader.onload = function (event) {
-        const texture = new THREE.TextureLoader().load(event.target.result);
-        cube.material[side].map = texture;
-        cube.material[side].needsUpdate = true;
+        const dataUrl = event.target.result;
+        const img = new Image();
+        img.onload = function () {
+            const req = TEXTURE_REQUIREMENTS[side];
+            const messages = [];
+            if (img.width < req.width || img.height < req.height) {
+                messages.push(`Image is too small (${img.width}x${img.height}). Aim for at least ${req.width}x${req.height}px.`);
+            }
+            const aspectDiff = Math.abs(img.width / img.height - req.aspect);
+            if (aspectDiff > TEXTURE_TOLERANCE) {
+                messages.push(`Aspect ratio looks off. Expected about ${(req.aspect).toFixed(2)}, got ${(img.width / img.height).toFixed(2)}.`);
+            }
+            setTextureMessage(side, messages);
+            applyTextureFromData(dataUrl, side, materialIndex, file.name);
+        };
+        img.src = dataUrl;
     };
     reader.readAsDataURL(file);
 }
 
-// Handle texture uploads
+// Handle texture uploads with validation
 document.getElementById('frontTexture').addEventListener('change', function (event) {
-    const file = event.target.files[0];
-    applyTexture(file, 4); // 4 corresponds to the front face (magenta)
+    validateAndApplyTexture(event.target.files[0], 'front', 4); // 4 corresponds to the front face (magenta)
 });
 
 document.getElementById('sideTexture').addEventListener('change', function (event) {
-    const file = event.target.files[0];
-    applyTexture(file, 1); // 1 corresponds to the left face (green)
+    validateAndApplyTexture(event.target.files[0], 'side', 1); // 1 corresponds to the left face (green)
+});
+
+document.getElementById('backTexture').addEventListener('change', function (event) {
+    validateAndApplyTexture(event.target.files[0], 'back', 5); // 5 corresponds to the back face
+});
+
+document.getElementById('rightTexture').addEventListener('change', function (event) {
+    validateAndApplyTexture(event.target.files[0], 'right', 0); // 0 corresponds to the right face
+});
+
+document.getElementById('topTexture').addEventListener('change', function (event) {
+    validateAndApplyTexture(event.target.files[0], 'top', 2); // 2 corresponds to the top face
 });
 
 // Function to reset camera position to default
 document.getElementById('resetCamera').addEventListener('click', function () {
-    camera.position.set(initialCameraPosition.x, initialCameraPosition.y, initialCameraPosition.z);
-    camera.fov = 29;
+    const camDefaults = (defaultSettings && defaultSettings.cameraPosition) ? defaultSettings.cameraPosition : BASELINE_SETTINGS.cameraPosition;
+    const fovDefault = (defaultSettings && defaultSettings.fov) ? defaultSettings.fov : BASELINE_SETTINGS.fov;
+    camera.position.set(camDefaults.x, camDefaults.y, camDefaults.z);
+    camera.fov = fovDefault;
     camera.lookAt(0, 0, 0); // Ensure the camera is looking at the book
     camera.updateProjectionMatrix();
     controls.update(); // Update controls to reflect new camera position
-    document.getElementById('fovSlider').value = 29; // Reset FOV slider
+    document.getElementById('fovSlider').value = fovDefault; // Reset FOV slider
 });
 
 // Function to change the scene background color dynamically
 document.getElementById('backgroundColor').addEventListener('input', function (event) {
     scene.background = new THREE.Color(event.target.value);
+    if (this.nextElementSibling && this.nextElementSibling.classList.contains('hex')) {
+        this.nextElementSibling.textContent = event.target.value;
+    }
 });
 
-// Function to change the left side color dynamically
+// Function to change the global tint across visible faces (front/back/left/right/top)
 document.getElementById('leftSideColor').addEventListener('input', function (event) {
-    cube.material[1].color.set(event.target.value);
+    const tint = new THREE.Color(event.target.value);
+    [0, 1, 2, 4, 5].forEach(idx => {
+        cube.material[idx].color.set(tint);
+    });
 });
 
-// Function to toggle ambient light on/off
+function applyMaterialMode(useBasic) {
+    const ambientLightCheckbox = document.getElementById('ambientLightCheckbox');
+    const ambientLightControls = [
+        document.getElementById('ambientLightColor'),
+        document.getElementById('ambientLightIntensity')
+    ];
+
+    let newMaterials = materials.map(material => useBasic ? new THREE.MeshBasicMaterial({
+        color: material.color,
+        map: material.map
+    }) : new THREE.MeshStandardMaterial({
+        color: material.color,
+        map: material.map
+    }));
+
+    cube.material = newMaterials;
+    materials = newMaterials;
+
+    if (useBasic) {
+        ambientLightCheckbox.checked = false;
+        ambientLightCheckbox.disabled = true;
+        ambientLightControls.forEach(control => control.disabled = true);
+        scene.remove(ambientLight);
+    } else {
+        ambientLightCheckbox.disabled = false;
+        ambientLightControls.forEach(control => control.disabled = false);
+        if (ambientLightCheckbox.checked) {
+            scene.add(ambientLight);
+        }
+    }
+}
+
+document.getElementById('materialCheckbox').addEventListener('change', function () {
+    applyMaterialMode(this.checked);
+});
+
 document.getElementById('ambientLightCheckbox').addEventListener('change', function () {
     if (this.checked) {
         scene.add(ambientLight);
@@ -199,46 +371,6 @@ document.getElementById('ambientLightCheckbox').addEventListener('change', funct
         scene.remove(ambientLight);
     }
 });
-
-// Function to switch between MeshBasicMaterial and MeshStandardMaterial
-document.getElementById('materialCheckbox').addEventListener('change', function () {
-    let newMaterials;
-
-    if (this.checked) {
-        // Switch to MeshBasicMaterial
-        newMaterials = materials.map(material => new THREE.MeshBasicMaterial({
-            color: material.color,
-            map: material.map // Preserve the texture
-        }));
-
-        // Disable and uncheck the ambient light checkbox
-        const ambientLightCheckbox = document.getElementById('ambientLightCheckbox');
-        ambientLightCheckbox.checked = false;
-        ambientLightCheckbox.disabled = true;
-
-        // Remove ambient light from the scene
-        scene.remove(ambientLight);
-    } else {
-        // Switch to MeshStandardMaterial
-        newMaterials = materials.map(material => new THREE.MeshStandardMaterial({
-            color: material.color,
-            map: material.map // Preserve the texture
-        }));
-
-        // Enable the ambient light checkbox
-        const ambientLightCheckbox = document.getElementById('ambientLightCheckbox');
-        ambientLightCheckbox.disabled = false;
-
-        // Re-add ambient light to the scene if the checkbox was checked before
-        if (ambientLightCheckbox.checked) {
-            scene.add(ambientLight);
-        }
-    }
-
-    // Apply the new materials while keeping the textures
-    cube.material = newMaterials;
-});
-
 
 // Function to dynamically adjust camera FOV
 document.getElementById('fovSlider').addEventListener('input', function () {
@@ -299,68 +431,26 @@ document.getElementById('groundShadowOpacity').addEventListener('input', functio
 
 document.getElementById('resetDirectionalLight').addEventListener('click', function () {
     // Reset directional light to default values
-    document.getElementById('directionalLightColor').value = '#ffffff';
-    light.color.set('#ffffff');
+    const defaults = defaultSettings || BASELINE_SETTINGS;
+    document.getElementById('directionalLightColor').value = defaults.directionalLightColor;
+    light.color.set(defaults.directionalLightColor);
 
-    document.getElementById('directionalLightIntensity').value = 1;
-    light.intensity = 1;
+    document.getElementById('directionalLightIntensity').value = defaults.directionalLightIntensity;
+    light.intensity = defaults.directionalLightIntensity;
 
-    document.getElementById('directionalLightX').value = 1;
-    document.getElementById('directionalLightY').value = 1;
-    document.getElementById('directionalLightZ').value = 1;
-    light.position.set(0.8, 2.1, 1.1);
+    document.getElementById('directionalLightX').value = defaults.directionalLightX;
+    document.getElementById('directionalLightY').value = defaults.directionalLightY;
+    document.getElementById('directionalLightZ').value = defaults.directionalLightZ;
+    light.position.set(defaults.directionalLightX, defaults.directionalLightY, defaults.directionalLightZ);
 
-    document.getElementById('directionalLightRadius').value = 10;
-    light.shadow.radius = 10;
+    document.getElementById('directionalLightRadius').value = defaults.directionalLightRadius;
+    light.shadow.radius = defaults.directionalLightRadius;
 
     // Reset ground shadow opacity
-    document.getElementById('groundShadowOpacity').value = 0.1;
-    ground.material.opacity = 0.1;
+    document.getElementById('groundShadowOpacity').value = defaults.groundShadowOpacity;
+    ground.material.opacity = defaults.groundShadowOpacity;
 });
 
-
-// Disable ambient light controls if MeshBasicMaterial is selected
-document.getElementById('materialCheckbox').addEventListener('change', function () {
-    const ambientLightCheckbox = document.getElementById('ambientLightCheckbox');
-    const ambientLightControls = [
-        document.getElementById('ambientLightColor'),
-        document.getElementById('ambientLightIntensity')
-    ];
-
-    if (this.checked) {
-        // Switch to MeshBasicMaterial
-        newMaterials = materials.map(material => new THREE.MeshBasicMaterial({
-            color: material.color,
-            map: material.map // Preserve the texture
-        }));
-
-        // uncheck ambient light controls
-        ambientLightCheckbox.checked = false;
-        ambientLightCheckbox.disabled = true;
-        ambientLightControls.forEach(control => control.disabled = true);
-
-        // Remove ambient light from the scene
-        scene.remove(ambientLight);
-    } else {
-        // Switch to MeshStandardMaterial
-        newMaterials = materials.map(material => new THREE.MeshStandardMaterial({
-            color: material.color,
-            map: material.map // Preserve the texture
-        }));
-
-        // Enable ambient light controls
-        ambientLightCheckbox.disabled = false;
-        ambientLightControls.forEach(control => control.disabled = false);
-
-        // Re-add ambient light to the scene if enabled
-        if (ambientLightCheckbox.checked) {
-            scene.add(ambientLight);
-        }
-    }
-
-    // Apply the new materials while keeping the textures
-    cube.material = newMaterials;
-});
 
 document.querySelectorAll('.section input[type="color"]').forEach(input => {
     //we output the color value to the div.hex element right next to the input
@@ -405,9 +495,8 @@ function captureScreenshot(width = 2000, height = 2000) {
     const downloadLink = document.createElement('a');
     downloadLink.href = screenshotDataURL;
     //example is ../vaults_playlists_DB/img/../img/vaults_golden_rnb_grooves.jpg
-    if (frontTexturePath !== '') {
-        let frontTextureFile = frontTexturePath.split('/').pop().split('.')[0].split('_').slice(1).join('_');
-        downloadLink.download = `${frontTextureFile}.png`;
+    if (frontTextureName !== '') {
+        downloadLink.download = `${frontTextureName}.png`;
     } else {
         downloadLink.download = 'screenshot.png';
     }
@@ -424,92 +513,212 @@ const screenshotButton = document.getElementById('screenshotButton');
 screenshotButton.addEventListener('click', () => captureScreenshot(2000, 2000));
 
 
-// Function to save current settings to local storage
+// Save current settings to local storage (including camera)
 function saveSettings() {
     const settings = {
-        frontTexture: document.getElementById('frontTexture').value,
-        sideTexture: document.getElementById('sideTexture').value,
         backgroundColor: document.getElementById('backgroundColor').value,
         useBasicMaterial: document.getElementById('materialCheckbox').checked,
         ambientLightEnabled: document.getElementById('ambientLightCheckbox').checked,
         ambientLightColor: document.getElementById('ambientLightColor').value,
-        ambientLightIntensity: document.getElementById('ambientLightIntensity').value,
+        ambientLightIntensity: Number(document.getElementById('ambientLightIntensity').value),
         hemisphereLightEnabled: document.getElementById('hemisphereLightCheckbox').checked,
-        hemisphereLightIntensity: document.getElementById('hemisphereLightIntensity').value,
+        hemisphereLightIntensity: Number(document.getElementById('hemisphereLightIntensity').value),
         directionalLightColor: document.getElementById('directionalLightColor').value,
-        directionalLightIntensity: document.getElementById('directionalLightIntensity').value,
-        directionalLightX: document.getElementById('directionalLightX').value,
-        directionalLightY: document.getElementById('directionalLightY').value,
-        directionalLightZ: document.getElementById('directionalLightZ').value,
-        directionalLightRadius: document.getElementById('directionalLightRadius').value,
-        groundShadowOpacity: document.getElementById('groundShadowOpacity').value,
-        fov: document.getElementById('fovSlider').value
+        directionalLightIntensity: Number(document.getElementById('directionalLightIntensity').value),
+        directionalLightX: Number(document.getElementById('directionalLightX').value),
+        directionalLightY: Number(document.getElementById('directionalLightY').value),
+        directionalLightZ: Number(document.getElementById('directionalLightZ').value),
+        directionalLightRadius: Number(document.getElementById('directionalLightRadius').value),
+        groundShadowOpacity: Number(document.getElementById('groundShadowOpacity').value),
+        fov: Number(document.getElementById('fovSlider').value),
+        cameraPosition: {
+            x: camera.position.x,
+            y: camera.position.y,
+            z: camera.position.z
+        }
     };
 
-    localStorage.setItem('playlist_bundle_mockup_Settings', JSON.stringify(settings));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     alert('Settings saved!');
 }
 
-// Function to load settings from local storage
-function loadSettings() {
-    const savedSettings = JSON.parse(localStorage.getItem('playlist_bundle_mockup_Settings'));
+function resetToDefaults() {
+    localStorage.removeItem(SETTINGS_KEY);
+    applySettings({
+        ...defaultSettings
+    }, {
+        updateUI: true
+    });
+    if (defaultSettings.defaultFrontTexture) {
+        applyTextureFromData(defaultSettings.defaultFrontTexture, 'front', 4, defaultSettings.defaultFrontTexture);
+        frontTextureName = defaultSettings.defaultFrontTexture.split('/').pop().split('.')[0];
+    } else {
+        frontTextureName = 'frontTex';
+    }
+    if (defaultSettings.defaultSideTexture) {
+        applyTextureFromData(defaultSettings.defaultSideTexture, 'side', 1, defaultSettings.defaultSideTexture);
+    }
+    if (defaultSettings.defaultBackTexture) {
+        applyTextureFromData(defaultSettings.defaultBackTexture, 'back', 5, defaultSettings.defaultBackTexture);
+    }
+    if (defaultSettings.defaultRightTexture) {
+        applyTextureFromData(defaultSettings.defaultRightTexture, 'right', 0, defaultSettings.defaultRightTexture);
+    }
+    if (defaultSettings.defaultTopTexture) {
+        applyTextureFromData(defaultSettings.defaultTopTexture, 'top', 2, defaultSettings.defaultTopTexture);
+    }
+    alert('Settings reset to defaults!');
+}
 
-    if (savedSettings) {
-        document.getElementById('backgroundColor').value = savedSettings.backgroundColor;
-        document.getElementById('materialCheckbox').checked = savedSettings.useBasicMaterial;
-        document.getElementById('ambientLightCheckbox').checked = savedSettings.ambientLightEnabled;
-        document.getElementById('ambientLightColor').value = savedSettings.ambientLightColor;
-        document.getElementById('ambientLightIntensity').value = savedSettings.ambientLightIntensity;
-        document.getElementById('hemisphereLightCheckbox').checked = savedSettings.hemisphereLightEnabled;
-        document.getElementById('hemisphereLightIntensity').value = savedSettings.hemisphereLightIntensity;
-        document.getElementById('directionalLightColor').value = savedSettings.directionalLightColor;
-        document.getElementById('directionalLightIntensity').value = savedSettings.directionalLightIntensity;
-        document.getElementById('directionalLightX').value = savedSettings.directionalLightX;
-        document.getElementById('directionalLightY').value = savedSettings.directionalLightY;
-        document.getElementById('directionalLightZ').value = savedSettings.directionalLightZ;
-        document.getElementById('directionalLightRadius').value = savedSettings.directionalLightRadius;
-        document.getElementById('groundShadowOpacity').value = savedSettings.groundShadowOpacity;
-        document.getElementById('fovSlider').value = savedSettings.fov;
+function toNumber(value, fallback) {
+    const num = Number(value);
+    return Number.isFinite(num) ? num : fallback;
+}
 
-        // Update the scene and other elements with these settings
-        updateSceneWithSettings(savedSettings);
+function toBool(value) {
+    return value === true || value === 'true';
+}
+
+function applySettings(settings, options = { updateUI: false }) {
+    const merged = {
+        ...BASELINE_SETTINGS,
+        ...settings
+    };
+    const useBasic = toBool(merged.useBasicMaterial);
+    const ambientEnabled = toBool(merged.ambientLightEnabled);
+    const hemiEnabled = toBool(merged.hemisphereLightEnabled);
+    activeSettings = merged;
+
+    scene.background = new THREE.Color(merged.backgroundColor);
+
+    camera.position.set(merged.cameraPosition.x, merged.cameraPosition.y, merged.cameraPosition.z);
+    camera.fov = toNumber(merged.fov, BASELINE_SETTINGS.fov);
+    camera.updateProjectionMatrix();
+    controls.update();
+
+    ambientLight.color.set(merged.ambientLightColor);
+    ambientLight.intensity = toNumber(merged.ambientLightIntensity, BASELINE_SETTINGS.ambientLightIntensity);
+    hemiLight.intensity = toNumber(merged.hemisphereLightIntensity, BASELINE_SETTINGS.hemisphereLightIntensity);
+    light.position.set(toNumber(merged.directionalLightX, BASELINE_SETTINGS.directionalLightX), toNumber(merged.directionalLightY, BASELINE_SETTINGS.directionalLightY), toNumber(merged.directionalLightZ, BASELINE_SETTINGS.directionalLightZ));
+    light.color.set(merged.directionalLightColor);
+    light.intensity = toNumber(merged.directionalLightIntensity, BASELINE_SETTINGS.directionalLightIntensity);
+    light.shadow.radius = toNumber(merged.directionalLightRadius, BASELINE_SETTINGS.directionalLightRadius);
+    ground.material.opacity = toNumber(merged.groundShadowOpacity, BASELINE_SETTINGS.groundShadowOpacity);
+
+    if (ambientEnabled) {
+        if (!scene.children.includes(ambientLight)) {
+            scene.add(ambientLight);
+        }
+    } else {
+        scene.remove(ambientLight);
+    }
+
+    if (hemiEnabled) {
+        if (!scene.children.includes(hemiLight)) {
+            scene.add(hemiLight);
+        }
+    } else {
+        scene.remove(hemiLight);
+    }
+
+    if (options.updateUI) {
+        document.getElementById('backgroundColor').value = merged.backgroundColor;
+        document.getElementById('backgroundColor').nextElementSibling.textContent = merged.backgroundColor;
+        document.getElementById('materialCheckbox').checked = useBasic;
+        document.getElementById('ambientLightCheckbox').checked = ambientEnabled;
+        document.getElementById('ambientLightColor').value = merged.ambientLightColor;
+        document.getElementById('ambientLightColor').nextElementSibling.textContent = merged.ambientLightColor;
+        document.getElementById('ambientLightIntensity').value = merged.ambientLightIntensity;
+        document.getElementById('hemisphereLightCheckbox').checked = hemiEnabled;
+        document.getElementById('hemisphereLightIntensity').value = merged.hemisphereLightIntensity;
+        document.getElementById('directionalLightColor').value = merged.directionalLightColor;
+        document.getElementById('directionalLightColor').nextElementSibling.textContent = merged.directionalLightColor;
+        document.getElementById('directionalLightIntensity').value = merged.directionalLightIntensity;
+        document.getElementById('directionalLightX').value = merged.directionalLightX;
+        document.getElementById('directionalLightY').value = merged.directionalLightY;
+        document.getElementById('directionalLightZ').value = merged.directionalLightZ;
+        document.getElementById('directionalLightRadius').value = merged.directionalLightRadius;
+        document.getElementById('groundShadowOpacity').value = merged.groundShadowOpacity;
+        document.getElementById('fovSlider').value = merged.fov;
+    }
+
+    applyMaterialMode(useBasic);
+}
+
+async function loadDefaultSettings() {
+    try {
+        const response = await fetch(DEFAULTS_URL);
+        if (!response.ok) throw new Error('Settings file not found');
+        const fileSettings = await response.json();
+        return {
+            ...BASELINE_SETTINGS,
+            ...fileSettings
+        };
+    } catch (e) {
+        console.warn('Falling back to built-in defaults:', e);
+        return {
+            ...BASELINE_SETTINGS
+        };
     }
 }
 
-// Function to update the scene with loaded settings
-function updateSceneWithSettings(settings) {
-    // Assuming you have functions to update these elements
-    scene.background = new THREE.Color(settings.backgroundColor);
-    document.getElementById('backgroundColor').nextElementSibling.textContent = settings.backgroundColor;
-    camera.fov = settings.fov;
-    camera.updateProjectionMatrix();
-
-    // Update lights, materials, etc., based on loaded settings
-    ambientLight.color.set(settings.ambientLightColor);
-    document.getElementById('ambientLightColor').nextElementSibling.textContent = settings.ambientLightColor;
-    ambientLight.intensity = settings.ambientLightIntensity;
-    hemiLight.intensity = settings.hemisphereLightIntensity;
-    light.position.set(settings.directionalLightX, settings.directionalLightY, settings.directionalLightZ);
-    light.color.set(settings.directionalLightColor);
-    document.getElementById('directionalLightColor').nextElementSibling.textContent = settings.directionalLightColor
-    light.intensity = settings.directionalLightIntensity;
-    light.shadow.radius = settings.directionalLightRadius;
-    ground.material.opacity = settings.groundShadowOpacity;
-
-    //handle checkboxes
-    document.getElementById('ambientLightCheckbox').checked = settings.ambientLightEnabled;
-    document.getElementById('hemisphereLightCheckbox').checked = settings.hemisphereLightEnabled;
-    document.getElementById('materialCheckbox').checked = settings.useBasicMaterial;
+function getInitialSettings(defaults) {
+    try {
+        const stored = localStorage.getItem(SETTINGS_KEY);
+        if (!stored) return {
+            ...defaults
+        };
+        const parsed = JSON.parse(stored);
+        return {
+            ...defaults,
+            ...parsed
+        };
+    } catch (e) {
+        console.warn('Unable to parse stored settings, using defaults.', e);
+        return {
+            ...defaults
+        };
+    }
 }
 
-// Call loadSettings on page load
-window.onload = loadSettings;
+async function initializeSettings() {
+    defaultSettings = await loadDefaultSettings();
+    if (defaultSettings.defaultFrontTexture) {
+        currentFrontTexturePath = defaultSettings.defaultFrontTexture;
+        applyTextureFromData(currentFrontTexturePath, 'front', 4, currentFrontTexturePath);
+    }
+    if (defaultSettings.defaultSideTexture) {
+        currentSideTexturePath = defaultSettings.defaultSideTexture;
+        applyTextureFromData(currentSideTexturePath, 'side', 1, currentSideTexturePath);
+    }
+    if (defaultSettings.defaultBackTexture) {
+        currentBackTexturePath = defaultSettings.defaultBackTexture;
+        applyTextureFromData(currentBackTexturePath, 'back', 5, currentBackTexturePath);
+    }
+    if (defaultSettings.defaultRightTexture) {
+        currentRightTexturePath = defaultSettings.defaultRightTexture;
+        applyTextureFromData(currentRightTexturePath, 'right', 0, currentRightTexturePath);
+    }
+    if (defaultSettings.defaultTopTexture) {
+        currentTopTexturePath = defaultSettings.defaultTopTexture;
+        applyTextureFromData(currentTopTexturePath, 'top', 2, currentTopTexturePath);
+    }
+    const initialSettings = getInitialSettings(defaultSettings);
+    applySettings(initialSettings, {
+        updateUI: true
+    });
+    setTextureMessage('front');
+    setTextureMessage('side');
+    setTextureMessage('back');
+    setTextureMessage('right');
+    setTextureMessage('top');
+}
+
+// Initialize settings on page load
+window.addEventListener('load', initializeSettings);
 
 document.getElementById('saveSettings').addEventListener('click', saveSettings);
 
 //reset local storage on button press
-resetStorageButton = document.getElementById('resetStorage');
-resetStorageButton.addEventListener('click', function () {
-    localStorage.removeItem('playlist_bundle_mockup_Settings');
-    alert('Local storage cleared!');
-});
+const resetStorageButton = document.getElementById('resetStorage');
+resetStorageButton.addEventListener('click', resetToDefaults);
