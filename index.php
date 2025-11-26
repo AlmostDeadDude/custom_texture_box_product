@@ -204,27 +204,4 @@
     <script src="script.js"></script>
 </body>
 
-</html>or="fovSlider">Field of View:</label>
-<div class="range-row">
-    <input type="range" id="fovSlider" min="20" max="90" value="29"><span class="value" id="fovSliderValue"></span>
-</div>
-<button id="resetCamera">Reset Camera</button>
-</div>
-<footer>
-    <small>
-        &copy; <span id="year">2025</span>, Ivan Shiller <a href="https://github.com/AlmostDeadDude/custom_texture_box_product" target="_blank" rel="noopener noreferrer">
-            <i class="fa-brands fa-github"></i>
-        </a>
-    </small>
-</footer>
-</div>
-<div id="scene"></div>
-<button id="saveSettings" title="Save current settings to your browser">💾</button>
-<button id="screenshotButton" title="Download a square render (2000x2000)">📸</button>
-<button id="resetStorage" title="Reset settings back to defaults">🔃</button>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="OrbitControls.js"></script>
-<script src="script.js"></script>
-</body>
-
 </html>
