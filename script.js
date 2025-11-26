@@ -7,6 +7,14 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setSize(window.innerWidth, window.innerHeight);
 document.body.appendChild(renderer.domElement);
 renderer.outputEncoding = THREE.sRGBEncoding;
+const materialState = {
+    roughness: 0
+};
+const outlineDefaults = {
+    enabled: false,
+    thickness: 0.002,
+    color: '#000000'
+};
 
 const SETTINGS_KEY = 'playlist_bundle_mockup_Settings';
 const DEFAULTS_URL = 'playlist_bundle_mockup_Settings.json';
@@ -54,6 +62,10 @@ const BASELINE_SETTINGS = {
     directionalLightRadius: 10,
     groundShadowOpacity: 0.1,
     fov: 29,
+    outlineEnabled: outlineDefaults.enabled,
+    outlineScale: outlineDefaults.thickness,
+    outlineColor: outlineDefaults.color,
+    materialRoughness: 0,
     cameraPosition: {
         x: -1.6368882290533964,
         y: 0.8469265259564323,
@@ -73,6 +85,67 @@ let currentSideTexturePath = 'sideTex.png';
 let currentBackTexturePath = 'backTex.png';
 let currentRightTexturePath = 'sideTex2.png';
 let currentTopTexturePath = 'topTex.png';
+let textureFitMode = 'contain';
+const textureAspects = {
+    front: TEXTURE_REQUIREMENTS.front.aspect,
+    side: TEXTURE_REQUIREMENTS.side.aspect,
+    back: TEXTURE_REQUIREMENTS.back.aspect,
+    right: TEXTURE_REQUIREMENTS.right.aspect,
+    top: TEXTURE_REQUIREMENTS.top.aspect
+};
+let edgeMaterial;
+let edgeGroup;
+
+function buildEdges(thickness = outlineDefaults.thickness, color = outlineDefaults.color, visible = outlineDefaults.enabled) {
+    const clampThickness = THREE.MathUtils.clamp(thickness, 0.0005, 0.01);
+    if (edgeGroup) {
+        scene.remove(edgeGroup);
+        edgeGroup.traverse(child => {
+            if (child.geometry) child.geometry.dispose();
+            if (child.material) child.material.dispose();
+        });
+    }
+    edgeMaterial = new THREE.MeshBasicMaterial({
+        color,
+        depthTest: true,
+        depthWrite: false,
+        transparent: true
+    });
+    edgeGroup = new THREE.Group();
+    const w = bookGeometry.parameters.width;
+    const h = bookGeometry.parameters.height;
+    const d = bookGeometry.parameters.depth;
+    const eps = 1;
+
+    const addEdgeBox = (sx, sy, sz, px, py, pz) => {
+        const g = new THREE.BoxGeometry(sx, sy, sz);
+        const m = new THREE.Mesh(g, edgeMaterial);
+        m.position.set(px, py, pz);
+        edgeGroup.add(m);
+    };
+
+    // Vertical edges
+    addEdgeBox(clampThickness, h * eps, clampThickness, w / 2, 0, d / 2);
+    addEdgeBox(clampThickness, h * eps, clampThickness, -w / 2, 0, d / 2);
+    addEdgeBox(clampThickness, h * eps, clampThickness, w / 2, 0, -d / 2);
+    addEdgeBox(clampThickness, h * eps, clampThickness, -w / 2, 0, -d / 2);
+
+    // Width edges (x-axis) top/bottom front/back
+    addEdgeBox(w * eps, clampThickness, clampThickness, 0, h / 2, d / 2);
+    addEdgeBox(w * eps, clampThickness, clampThickness, 0, h / 2, -d / 2);
+    addEdgeBox(w * eps, clampThickness, clampThickness, 0, -h / 2, d / 2);
+    addEdgeBox(w * eps, clampThickness, clampThickness, 0, -h / 2, -d / 2);
+
+    // Depth edges (z-axis) top/bottom left/right
+    addEdgeBox(clampThickness, clampThickness, d * eps, w / 2, h / 2, 0);
+    addEdgeBox(clampThickness, clampThickness, d * eps, -w / 2, h / 2, 0);
+    addEdgeBox(clampThickness, clampThickness, d * eps, w / 2, -h / 2, 0);
+    addEdgeBox(clampThickness, clampThickness, d * eps, -w / 2, -h / 2, 0);
+
+    edgeGroup.position.copy(cube ? cube.position : new THREE.Vector3());
+    edgeGroup.visible = visible;
+    scene.add(edgeGroup);
+}
 
 // Set the default background color to white
 scene.background = new THREE.Color(0xffffff);
@@ -104,22 +177,34 @@ scene.add(ambientLight);
 const bookGeometry = new THREE.BoxGeometry(832 / 1000, 1248 / 1000, 300 / 1000); // Scaling down to more manageable units
 let materials = [
     new THREE.MeshStandardMaterial({
-        color: 0xffffff
+        color: 0xffffff,
+        roughness: materialState.roughness,
+        metalness: 0
     }), // Right side
     new THREE.MeshStandardMaterial({
-        color: 0xffffff
+        color: 0xffffff,
+        roughness: materialState.roughness,
+        metalness: 0
     }), // Left side
     new THREE.MeshStandardMaterial({
-        color: 0xffffff
+        color: 0xffffff,
+        roughness: materialState.roughness,
+        metalness: 0
     }), // Top side
     new THREE.MeshStandardMaterial({
-        color: 0x333333
+        color: 0x333333,
+        roughness: materialState.roughness,
+        metalness: 0
     }), // Bottom side (white)
     new THREE.MeshStandardMaterial({
-        color: 0xffffff
+        color: 0xffffff,
+        roughness: materialState.roughness,
+        metalness: 0
     }), // Front side
     new THREE.MeshStandardMaterial({
-        color: 0xffffff
+        color: 0xffffff,
+        roughness: materialState.roughness,
+        metalness: 0
     }) // Back side
 ];
 
@@ -160,6 +245,7 @@ cube.castShadow = true; // Position the book so it sits directly on the plane
 cube.position.y = bookGeometry.parameters.height / 2; // Set Y position to half the book's height
 
 scene.add(cube);
+buildEdges();
 
 // Set initial camera position
 const initialCameraPosition = {
@@ -239,7 +325,7 @@ function setTextureMessage(side, messages) {
     }
 }
 
-function applyTextureFromData(dataUrl, side, materialIndex, fileName) {
+function applyTextureFromData(dataUrl, side, materialIndex, fileName, imgAspect) {
     const texture = textureLoader.load(dataUrl);
     texture.encoding = THREE.sRGBEncoding;
     if (side === 'side' || side === 'right') {
@@ -253,6 +339,10 @@ function applyTextureFromData(dataUrl, side, materialIndex, fileName) {
     if (side === 'back') backTexture = texture;
     if (side === 'right') rightTexture = texture;
     if (side === 'top') topTexture = texture;
+    if (imgAspect) {
+        textureAspects[side] = imgAspect;
+    }
+    applyFit(texture, side, imgAspect || textureAspects[side]);
 }
 
 function validateAndApplyTexture(file, side, materialIndex) {
@@ -272,7 +362,7 @@ function validateAndApplyTexture(file, side, materialIndex) {
                 messages.push(`Aspect ratio looks off. Expected about ${(req.aspect).toFixed(2)}, got ${(img.width / img.height).toFixed(2)}.`);
             }
             setTextureMessage(side, messages);
-            applyTextureFromData(dataUrl, side, materialIndex, file.name);
+            applyTextureFromData(dataUrl, side, materialIndex, file.name, img.width / img.height);
         };
         img.src = dataUrl;
     };
@@ -299,6 +389,30 @@ document.getElementById('rightTexture').addEventListener('change', function (eve
 document.getElementById('topTexture').addEventListener('change', function (event) {
     validateAndApplyTexture(event.target.files[0], 'top', 2); // 2 corresponds to the top face
 });
+
+const textureFitModeSelect = document.getElementById('textureFitMode');
+if (textureFitModeSelect) {
+    textureFitModeSelect.addEventListener('change', function () {
+        textureFitMode = this.value;
+        // reapply fit to current textures using approximate face aspects
+        const maps = [
+            { side: 'front', idx: 4 },
+            { side: 'side', idx: 1 },
+            { side: 'back', idx: 5 },
+            { side: 'right', idx: 0 },
+            { side: 'top', idx: 2 }
+        ];
+        maps.forEach(m => {
+            const mat = cube.material[m.idx];
+            if (mat && mat.map) {
+                applyFit(mat.map, m.side, textureAspects[m.side] || TEXTURE_REQUIREMENTS[m.side].aspect);
+                mat.needsUpdate = true;
+            }
+        });
+    });
+    // sync initial fit mode
+    textureFitMode = textureFitModeSelect.value || 'contain';
+}
 
 // Function to reset camera position to default
 document.getElementById('resetCamera').addEventListener('click', function () {
@@ -340,7 +454,9 @@ function applyMaterialMode(useBasic) {
         map: material.map
     }) : new THREE.MeshStandardMaterial({
         color: material.color,
-        map: material.map
+        map: material.map,
+        roughness: materialState.roughness,
+        metalness: 0
     }));
 
     cube.material = newMaterials;
@@ -376,6 +492,8 @@ document.getElementById('ambientLightCheckbox').addEventListener('change', funct
 document.getElementById('fovSlider').addEventListener('input', function () {
     camera.fov = this.value;
     camera.updateProjectionMatrix();
+    const display = document.getElementById('fovSliderValue');
+    if (display) display.textContent = Number(this.value).toFixed(0);
 });
 
 // Ambient Light Controls
@@ -385,6 +503,8 @@ document.getElementById('ambientLightColor').addEventListener('input', function 
 
 document.getElementById('ambientLightIntensity').addEventListener('input', function () {
     ambientLight.intensity = this.value;
+    const display = document.getElementById('ambientLightIntensityValue');
+    if (display) display.textContent = Number(this.value).toFixed(2);
 });
 
 // Hemisphere Light Controls
@@ -398,6 +518,8 @@ document.getElementById('hemisphereLightCheckbox').addEventListener('change', fu
 
 document.getElementById('hemisphereLightIntensity').addEventListener('input', function () {
     hemiLight.intensity = this.value;
+    const display = document.getElementById('hemisphereLightIntensityValue');
+    if (display) display.textContent = Number(this.value).toFixed(2);
 });
 
 // Directional Light Controls
@@ -407,27 +529,65 @@ document.getElementById('directionalLightColor').addEventListener('input', funct
 
 document.getElementById('directionalLightIntensity').addEventListener('input', function () {
     light.intensity = this.value;
+    const display = document.getElementById('directionalLightIntensityValue');
+    if (display) display.textContent = Number(this.value).toFixed(2);
 });
 
 document.getElementById('directionalLightX').addEventListener('input', function () {
     light.position.x = this.value;
+    const display = document.getElementById('directionalLightXValue');
+    if (display) display.textContent = Number(this.value).toFixed(2);
 });
 
 document.getElementById('directionalLightY').addEventListener('input', function () {
     light.position.y = this.value;
+    const display = document.getElementById('directionalLightYValue');
+    if (display) display.textContent = Number(this.value).toFixed(2);
 });
 
 document.getElementById('directionalLightZ').addEventListener('input', function () {
     light.position.z = this.value;
+    const display = document.getElementById('directionalLightZValue');
+    if (display) display.textContent = Number(this.value).toFixed(2);
 });
 
 document.getElementById('directionalLightRadius').addEventListener('input', function () {
     light.shadow.radius = this.value;
+    const display = document.getElementById('directionalLightRadiusValue');
+    if (display) display.textContent = Number(this.value).toFixed(1);
 });
 
 document.getElementById('groundShadowOpacity').addEventListener('input', function () {
     ground.material.opacity = this.value;
+    const display = document.getElementById('groundShadowOpacityValue');
+    if (display) display.textContent = Number(this.value).toFixed(2);
 });
+
+const outlineToggle = document.getElementById('outlineCheckbox');
+const outlineScaleInput = document.getElementById('outlineScale');
+const outlineColorInput = document.getElementById('outlineColor');
+if (outlineToggle) {
+    outlineToggle.addEventListener('change', function () {
+        if (edgeGroup) edgeGroup.visible = this.checked;
+    });
+}
+if (outlineScaleInput) {
+    outlineScaleInput.addEventListener('input', function () {
+        const val = Number(this.value);
+        const isVisible = edgeGroup ? edgeGroup.visible : outlineDefaults.enabled;
+        buildEdges(val, edgeMaterial ? edgeMaterial.color.getStyle() : outlineDefaults.color, isVisible);
+        const display = document.getElementById('outlineScaleValue');
+        if (display) display.textContent = val.toFixed(3);
+    });
+}
+if (outlineColorInput) {
+    outlineColorInput.addEventListener('input', function () {
+        const val = this.value;
+        const thickness = outlineScaleInput ? Number(outlineScaleInput.value) : outlineDefaults.thickness;
+        const isVisible = edgeGroup ? edgeGroup.visible : outlineDefaults.enabled;
+        buildEdges(thickness, val, isVisible);
+    });
+}
 
 document.getElementById('resetDirectionalLight').addEventListener('click', function () {
     // Reset directional light to default values
@@ -437,18 +597,30 @@ document.getElementById('resetDirectionalLight').addEventListener('click', funct
 
     document.getElementById('directionalLightIntensity').value = defaults.directionalLightIntensity;
     light.intensity = defaults.directionalLightIntensity;
+    const dirIntDisplay = document.getElementById('directionalLightIntensityValue');
+    if (dirIntDisplay) dirIntDisplay.textContent = Number(defaults.directionalLightIntensity).toFixed(2);
 
     document.getElementById('directionalLightX').value = defaults.directionalLightX;
     document.getElementById('directionalLightY').value = defaults.directionalLightY;
     document.getElementById('directionalLightZ').value = defaults.directionalLightZ;
     light.position.set(defaults.directionalLightX, defaults.directionalLightY, defaults.directionalLightZ);
+    const dx = document.getElementById('directionalLightXValue');
+    const dy = document.getElementById('directionalLightYValue');
+    const dz = document.getElementById('directionalLightZValue');
+    if (dx) dx.textContent = Number(defaults.directionalLightX).toFixed(2);
+    if (dy) dy.textContent = Number(defaults.directionalLightY).toFixed(2);
+    if (dz) dz.textContent = Number(defaults.directionalLightZ).toFixed(2);
 
     document.getElementById('directionalLightRadius').value = defaults.directionalLightRadius;
     light.shadow.radius = defaults.directionalLightRadius;
+    const dr = document.getElementById('directionalLightRadiusValue');
+    if (dr) dr.textContent = Number(defaults.directionalLightRadius).toFixed(1);
 
     // Reset ground shadow opacity
     document.getElementById('groundShadowOpacity').value = defaults.groundShadowOpacity;
     ground.material.opacity = defaults.groundShadowOpacity;
+    const gso = document.getElementById('groundShadowOpacityValue');
+    if (gso) gso.textContent = Number(defaults.groundShadowOpacity).toFixed(2);
 });
 
 
@@ -531,6 +703,10 @@ function saveSettings() {
         directionalLightRadius: Number(document.getElementById('directionalLightRadius').value),
         groundShadowOpacity: Number(document.getElementById('groundShadowOpacity').value),
         fov: Number(document.getElementById('fovSlider').value),
+        outlineEnabled: edgeGroup ? edgeGroup.visible : outlineDefaults.enabled,
+        outlineScale: outlineScaleInput ? Number(outlineScaleInput.value) : outlineDefaults.thickness,
+        outlineColor: outlineColorInput ? outlineColorInput.value : outlineDefaults.color,
+        materialRoughness: materialState.roughness,
         cameraPosition: {
             x: camera.position.x,
             y: camera.position.y,
@@ -550,22 +726,22 @@ function resetToDefaults() {
         updateUI: true
     });
     if (defaultSettings.defaultFrontTexture) {
-        applyTextureFromData(defaultSettings.defaultFrontTexture, 'front', 4, defaultSettings.defaultFrontTexture);
+        applyTextureFromData(defaultSettings.defaultFrontTexture, 'front', 4, defaultSettings.defaultFrontTexture, TEXTURE_REQUIREMENTS.front.aspect);
         frontTextureName = defaultSettings.defaultFrontTexture.split('/').pop().split('.')[0];
     } else {
         frontTextureName = 'frontTex';
     }
     if (defaultSettings.defaultSideTexture) {
-        applyTextureFromData(defaultSettings.defaultSideTexture, 'side', 1, defaultSettings.defaultSideTexture);
+        applyTextureFromData(defaultSettings.defaultSideTexture, 'side', 1, defaultSettings.defaultSideTexture, TEXTURE_REQUIREMENTS.side.aspect);
     }
     if (defaultSettings.defaultBackTexture) {
-        applyTextureFromData(defaultSettings.defaultBackTexture, 'back', 5, defaultSettings.defaultBackTexture);
+        applyTextureFromData(defaultSettings.defaultBackTexture, 'back', 5, defaultSettings.defaultBackTexture, TEXTURE_REQUIREMENTS.back.aspect);
     }
     if (defaultSettings.defaultRightTexture) {
-        applyTextureFromData(defaultSettings.defaultRightTexture, 'right', 0, defaultSettings.defaultRightTexture);
+        applyTextureFromData(defaultSettings.defaultRightTexture, 'right', 0, defaultSettings.defaultRightTexture, TEXTURE_REQUIREMENTS.right.aspect);
     }
     if (defaultSettings.defaultTopTexture) {
-        applyTextureFromData(defaultSettings.defaultTopTexture, 'top', 2, defaultSettings.defaultTopTexture);
+        applyTextureFromData(defaultSettings.defaultTopTexture, 'top', 2, defaultSettings.defaultTopTexture, TEXTURE_REQUIREMENTS.top.aspect);
     }
     alert('Settings reset to defaults!');
 }
@@ -579,6 +755,294 @@ function toBool(value) {
     return value === true || value === 'true';
 }
 
+function updateMaterialSliders() {
+    const roughnessDisplay = document.getElementById('materialRoughnessValue');
+    if (roughnessDisplay) roughnessDisplay.textContent = materialState.roughness.toFixed(2);
+}
+
+function updateAllRangeDisplays() {
+    const pairs = [
+        ['ambientLightIntensity', 'ambientLightIntensityValue', 2],
+        ['hemisphereLightIntensity', 'hemisphereLightIntensityValue', 2],
+        ['directionalLightIntensity', 'directionalLightIntensityValue', 2],
+        ['directionalLightX', 'directionalLightXValue', 2],
+        ['directionalLightY', 'directionalLightYValue', 2],
+        ['directionalLightZ', 'directionalLightZValue', 2],
+        ['directionalLightRadius', 'directionalLightRadiusValue', 1],
+        ['groundShadowOpacity', 'groundShadowOpacityValue', 2],
+        ['fovSlider', 'fovSliderValue', 0],
+        ['materialRoughness', 'materialRoughnessValue', 2],
+        ['outlineScale', 'outlineScaleValue', 3]
+    ];
+    pairs.forEach(([inputId, valueId, precision]) => {
+        const input = document.getElementById(inputId);
+        const display = document.getElementById(valueId);
+        if (input && display) {
+            display.textContent = Number(input.value).toFixed(precision);
+        }
+    });
+}
+
+function setupMaterialControls() {
+    const roughnessInput = document.getElementById('materialRoughness');
+    if (roughnessInput) {
+        roughnessInput.addEventListener('input', function () {
+            materialState.roughness = Number(this.value);
+            cube.material.forEach(mat => {
+                if (mat instanceof THREE.MeshStandardMaterial) {
+                    mat.roughness = materialState.roughness;
+                }
+            });
+            updateMaterialSliders();
+        });
+    }
+}
+
+function applyLightingPreset(name) {
+    const presets = {
+        neutral: {
+            background: '#ffffff',
+            ambientIntensity: 0.5,
+            ambientColor: '#ffffff',
+            hemiIntensity: 0.4,
+            hemiEnabled: true,
+            dirColor: '#ffffff',
+            dirIntensity: 1,
+            radius: 14,
+            groundOpacity: 0.1,
+            tint: '#ffffff'
+        },
+        highkey: {
+            background: '#f6f8ff',
+            ambientIntensity: 0.7,
+            ambientColor: '#ffffff',
+            hemiIntensity: 0.6,
+            hemiEnabled: true,
+            dirColor: '#ffffff',
+            dirIntensity: 0.8,
+            radius: 16,
+            groundOpacity: 0.08,
+            tint: '#ffffff'
+        },
+        moody: {
+            background: '#0b0e17',
+            ambientIntensity: 0.18,
+            ambientColor: '#9fb3ff',
+            hemiIntensity: 0.25,
+            hemiEnabled: true,
+            dirColor: '#ffd9b0',
+            dirIntensity: 1.15,
+            radius: 18,
+            groundOpacity: 0.16,
+            tint: '#f5e9dc'
+        },
+        rim: {
+            background: '#0b1020',
+            ambientIntensity: 0.15,
+            ambientColor: '#94a3b8',
+            hemiIntensity: 0.35,
+            hemiEnabled: true,
+            dirColor: '#c7d2fe',
+            dirIntensity: 1.0,
+            radius: 18,
+            groundOpacity: 0.08,
+            tint: '#e3e9ff'
+        },
+        sunset: {
+            background: '#1b1a2f',
+            ambientIntensity: 0.28,
+            ambientColor: '#ffb347',
+            hemiIntensity: 0.3,
+            hemiEnabled: true,
+            dirColor: '#ff9a62',
+            dirIntensity: 1.05,
+            radius: 16,
+            groundOpacity: 0.12,
+            tint: '#ffe3c4'
+        },
+        cool: {
+            background: '#0f172a',
+            ambientIntensity: 0.24,
+            ambientColor: '#c7d2ff',
+            hemiIntensity: 0.32,
+            hemiEnabled: true,
+            dirColor: '#c0d7ff',
+            dirIntensity: 0.95,
+            radius: 17,
+            groundOpacity: 0.14,
+            tint: '#e3eeff'
+        },
+        citrus: {
+            background: '#fff7d6',
+            ambientIntensity: 0.65,
+            ambientColor: '#fff7d6',
+            hemiIntensity: 0.4,
+            hemiEnabled: true,
+            dirColor: '#ffd166',
+            dirIntensity: 0.9,
+            radius: 14,
+            groundOpacity: 0.1,
+            tint: '#ffeec2'
+        },
+        punch: {
+            background: '#ffe3ec',
+            ambientIntensity: 0.55,
+            ambientColor: '#ffe3ec',
+            hemiIntensity: 0.35,
+            hemiEnabled: true,
+            dirColor: '#ff5c8a',
+            dirIntensity: 1.05,
+            radius: 15,
+            groundOpacity: 0.12,
+            tint: '#ffe0ea'
+        },
+        mint: {
+            background: '#e7fff5',
+            ambientIntensity: 0.6,
+            ambientColor: '#e7fff5',
+            hemiIntensity: 0.42,
+            hemiEnabled: true,
+            dirColor: '#7de2d1',
+            dirIntensity: 0.95,
+            radius: 14,
+            groundOpacity: 0.1,
+            tint: '#dbfff0'
+        }
+    };
+    const preset = presets[name];
+    if (!preset) return;
+
+    const setVal = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.value = value;
+            if (el.type === 'color') {
+                el.dispatchEvent(new Event('input'));
+            } else if (el.type === 'range') {
+                el.dispatchEvent(new Event('input'));
+            }
+        }
+    };
+
+    setVal('backgroundColor', preset.background);
+    setVal('ambientLightColor', preset.ambientColor);
+    setVal('ambientLightIntensity', preset.ambientIntensity);
+    setVal('hemisphereLightIntensity', preset.hemiIntensity);
+    const hemiCheckbox = document.getElementById('hemisphereLightCheckbox');
+    if (hemiCheckbox) {
+        hemiCheckbox.checked = preset.hemiEnabled;
+        hemiCheckbox.dispatchEvent(new Event('change'));
+    }
+    setVal('directionalLightColor', preset.dirColor);
+    setVal('directionalLightIntensity', preset.dirIntensity);
+    setVal('directionalLightRadius', preset.radius);
+    setVal('groundShadowOpacity', preset.groundOpacity);
+    if (preset.tint) {
+        setVal('leftSideColor', preset.tint);
+    }
+}
+
+function setupSliderDoubleClicks(defaults) {
+    const pairs = [
+        ['ambientLightIntensity', defaults.ambientLightIntensity],
+        ['hemisphereLightIntensity', defaults.hemisphereLightIntensity],
+        ['directionalLightIntensity', defaults.directionalLightIntensity],
+        ['directionalLightX', defaults.directionalLightX],
+        ['directionalLightY', defaults.directionalLightY],
+        ['directionalLightZ', defaults.directionalLightZ],
+        ['directionalLightRadius', defaults.directionalLightRadius],
+        ['groundShadowOpacity', defaults.groundShadowOpacity],
+        ['fovSlider', defaults.fov],
+        ['materialRoughness', defaults.materialRoughness],
+        ['outlineScale', outlineDefaults.thickness]
+    ];
+    pairs.forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('dblclick', () => {
+                el.value = val;
+                el.dispatchEvent(new Event('input'));
+            });
+        }
+    });
+}
+
+function setupLightingPresetControl() {
+    const presetSelect = document.getElementById('lightingPreset');
+    if (presetSelect) {
+        presetSelect.addEventListener('change', function () {
+            applyLightingPreset(this.value);
+            updateAllRangeDisplays();
+        });
+    }
+}
+
+function setupCollapsibles() {
+    document.querySelectorAll('.section').forEach(section => {
+        const header = section.querySelector('h2');
+        if (!header) return;
+        let body = section.querySelector('.section-body');
+        if (!body) {
+            body = document.createElement('div');
+            body.className = 'section-body';
+            while (header.nextSibling) {
+                body.appendChild(header.nextSibling);
+            }
+            section.appendChild(body);
+        }
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'collapse-toggle';
+        toggle.innerHTML = '<i class="fa-solid fa-chevron-up"></i>';
+        header.appendChild(toggle);
+        if (body) {
+            body.style.maxHeight = `${body.scrollHeight}px`;
+        }
+        const toggleFn = () => {
+            const collapsed = section.classList.toggle('collapsed');
+            toggle.innerHTML = collapsed ? '<i class="fa-solid fa-chevron-down"></i>' : '<i class="fa-solid fa-chevron-up"></i>';
+            if (body) {
+                if (collapsed) {
+                    body.style.maxHeight = '0px';
+                } else {
+                    body.style.maxHeight = `${body.scrollHeight}px`;
+                }
+            }
+        };
+        toggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleFn();
+        });
+        header.addEventListener('click', () => toggleFn());
+    });
+}
+
+function setupDragAndDrop() {
+    const targets = [
+        { id: 'frontTexture', side: 'front', idx: 4 },
+        { id: 'sideTexture', side: 'side', idx: 1 },
+        { id: 'backTexture', side: 'back', idx: 5 },
+        { id: 'rightTexture', side: 'right', idx: 0 },
+        { id: 'topTexture', side: 'top', idx: 2 }
+    ];
+    targets.forEach(t => {
+        const input = document.getElementById(t.id);
+        if (!input) return;
+        ['dragover', 'dragenter'].forEach(evt => {
+            input.addEventListener(evt, e => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+            });
+        });
+        input.addEventListener('drop', e => {
+            e.preventDefault();
+            const file = e.dataTransfer.files[0];
+            if (file) {
+                validateAndApplyTexture(file, t.side, t.idx);
+            }
+        });
+    });
+}
 function applySettings(settings, options = { updateUI: false }) {
     const merged = {
         ...BASELINE_SETTINGS,
@@ -595,6 +1059,19 @@ function applySettings(settings, options = { updateUI: false }) {
     camera.fov = toNumber(merged.fov, BASELINE_SETTINGS.fov);
     camera.updateProjectionMatrix();
     controls.update();
+
+    materialState.roughness = toNumber(merged.materialRoughness, BASELINE_SETTINGS.materialRoughness);
+    cube.material.forEach(mat => {
+        if (mat instanceof THREE.MeshStandardMaterial) {
+            mat.roughness = materialState.roughness;
+            mat.clearcoat = 0;
+        }
+    });
+
+    const outlineScale = toNumber(merged.outlineScale, outlineDefaults.thickness);
+    const outlineColor = merged.outlineColor || outlineDefaults.color;
+    const visible = merged.outlineEnabled ?? outlineDefaults.enabled;
+    buildEdges(outlineScale, outlineColor, visible);
 
     ambientLight.color.set(merged.ambientLightColor);
     ambientLight.intensity = toNumber(merged.ambientLightIntensity, BASELINE_SETTINGS.ambientLightIntensity);
@@ -621,6 +1098,13 @@ function applySettings(settings, options = { updateUI: false }) {
         scene.remove(hemiLight);
     }
 
+    cube.material.forEach(mat => {
+        if (mat instanceof THREE.MeshStandardMaterial) {
+            mat.roughness = materialState.roughness;
+            mat.clearcoat = 0;
+        }
+    });
+
     if (options.updateUI) {
         document.getElementById('backgroundColor').value = merged.backgroundColor;
         document.getElementById('backgroundColor').nextElementSibling.textContent = merged.backgroundColor;
@@ -640,6 +1124,15 @@ function applySettings(settings, options = { updateUI: false }) {
         document.getElementById('directionalLightRadius').value = merged.directionalLightRadius;
         document.getElementById('groundShadowOpacity').value = merged.groundShadowOpacity;
         document.getElementById('fovSlider').value = merged.fov;
+        const roughInput = document.getElementById('materialRoughness');
+        if (roughInput) roughInput.value = materialState.roughness;
+        const outlineChk = document.getElementById('outlineCheckbox');
+        const outlineScaleEl = document.getElementById('outlineScale');
+        const outlineColorEl = document.getElementById('outlineColor');
+        if (outlineChk) outlineChk.checked = merged.outlineEnabled ?? outlineDefaults.enabled;
+        if (outlineScaleEl) outlineScaleEl.value = merged.outlineScale ?? outlineDefaults.thickness;
+        if (outlineColorEl) outlineColorEl.value = merged.outlineColor || outlineDefaults.color;
+        updateAllRangeDisplays();
     }
 
     applyMaterialMode(useBasic);
@@ -685,23 +1178,23 @@ async function initializeSettings() {
     defaultSettings = await loadDefaultSettings();
     if (defaultSettings.defaultFrontTexture) {
         currentFrontTexturePath = defaultSettings.defaultFrontTexture;
-        applyTextureFromData(currentFrontTexturePath, 'front', 4, currentFrontTexturePath);
+        applyTextureFromData(currentFrontTexturePath, 'front', 4, currentFrontTexturePath, TEXTURE_REQUIREMENTS.front.aspect);
     }
     if (defaultSettings.defaultSideTexture) {
         currentSideTexturePath = defaultSettings.defaultSideTexture;
-        applyTextureFromData(currentSideTexturePath, 'side', 1, currentSideTexturePath);
+        applyTextureFromData(currentSideTexturePath, 'side', 1, currentSideTexturePath, TEXTURE_REQUIREMENTS.side.aspect);
     }
     if (defaultSettings.defaultBackTexture) {
         currentBackTexturePath = defaultSettings.defaultBackTexture;
-        applyTextureFromData(currentBackTexturePath, 'back', 5, currentBackTexturePath);
+        applyTextureFromData(currentBackTexturePath, 'back', 5, currentBackTexturePath, TEXTURE_REQUIREMENTS.back.aspect);
     }
     if (defaultSettings.defaultRightTexture) {
         currentRightTexturePath = defaultSettings.defaultRightTexture;
-        applyTextureFromData(currentRightTexturePath, 'right', 0, currentRightTexturePath);
+        applyTextureFromData(currentRightTexturePath, 'right', 0, currentRightTexturePath, TEXTURE_REQUIREMENTS.right.aspect);
     }
     if (defaultSettings.defaultTopTexture) {
         currentTopTexturePath = defaultSettings.defaultTopTexture;
-        applyTextureFromData(currentTopTexturePath, 'top', 2, currentTopTexturePath);
+        applyTextureFromData(currentTopTexturePath, 'top', 2, currentTopTexturePath, TEXTURE_REQUIREMENTS.top.aspect);
     }
     const initialSettings = getInitialSettings(defaultSettings);
     applySettings(initialSettings, {
@@ -712,13 +1205,60 @@ async function initializeSettings() {
     setTextureMessage('back');
     setTextureMessage('right');
     setTextureMessage('top');
+    setupSliderDoubleClicks(defaultSettings);
 }
 
 // Initialize settings on page load
-window.addEventListener('load', initializeSettings);
+window.addEventListener('load', () => {
+    initializeSettings();
+    setupCollapsibles();
+    setupMaterialControls();
+    setupLightingPresetControl();
+    setupDragAndDrop();
+    updateAllRangeDisplays();
+});
 
 document.getElementById('saveSettings').addEventListener('click', saveSettings);
 
 //reset local storage on button press
 const resetStorageButton = document.getElementById('resetStorage');
 resetStorageButton.addEventListener('click', resetToDefaults);
+function applyFit(texture, side, imgAspect) {
+    const req = TEXTURE_REQUIREMENTS[side] || {};
+    const faceAspect = req.aspect || 1;
+    const aspect = imgAspect || faceAspect;
+    texture.center.set(0.5, 0.5);
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.repeat.set(1, 1);
+    texture.offset.set(0, 0);
+    texture.needsUpdate = true;
+
+    if (textureFitMode === 'stretch') {
+        texture.repeat.set(1, 1);
+        texture.offset.set(0, 0);
+        return;
+    }
+
+    if (textureFitMode === 'contain') {
+        if (aspect > faceAspect) {
+            const repeatY = faceAspect / aspect;
+            texture.repeat.set(1, repeatY);
+            texture.offset.set(0, (1 - repeatY) / 2);
+        } else {
+            const repeatX = aspect / faceAspect;
+            texture.repeat.set(repeatX, 1);
+            texture.offset.set((1 - repeatX) / 2, 0);
+        }
+    } else if (textureFitMode === 'cover') {
+        if (aspect > faceAspect) {
+            const repeatX = faceAspect / aspect;
+            texture.repeat.set(repeatX, 1);
+            texture.offset.set((1 - repeatX) / 2, 0);
+        } else {
+            const repeatY = aspect / faceAspect;
+            texture.repeat.set(1, repeatY);
+            texture.offset.set(0, (1 - repeatY) / 2);
+        }
+    }
+}
